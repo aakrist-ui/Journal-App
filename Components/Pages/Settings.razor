@@ -1,0 +1,163 @@
+@page "/settings"
+@inject ISecurityService SecurityService
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<PageTitle>Settings</PageTitle>
+
+<h3>Settings</h3>
+
+<div class="journal-form-container" style="max-width: 600px;">
+    
+    <h4 style="color: #6b4f4f; margin-bottom: 1rem;">Security & Privacy</h4>
+    
+    @if (SecurityService.HasPassword())
+    {
+        <div style="background: #d4f4dd; padding: 1rem; border-radius: 6px; margin-bottom: 1rem; color: #2d5016;">
+            ✓ Password protection is enabled
+        </div>
+        
+        <div class="form-group">
+            <label>Current Password</label>
+            <input type="password" class="form-control" @bind="currentPassword" />
+        </div>
+        
+        <button class="btn btn-danger mt-2" @onclick="RemovePassword">
+            Remove Password Protection
+        </button>
+    }
+    else
+    {
+        <div style="background: #ffe4cc; padding: 1rem; border-radius: 6px; margin-bottom: 1rem; color: #8b4513;">
+            ⚠ Password protection is not enabled
+        </div>
+        
+        <div class="form-group">
+            <label>New Password</label>
+            <input type="password" class="form-control" @bind="newPassword" placeholder="Enter password" />
+        </div>
+        
+        <div class="form-group mt-2">
+            <label>Confirm Password</label>
+            <input type="password" class="form-control" @bind="confirmPassword" placeholder="Confirm password" />
+        </div>
+        
+        <button class="btn btn-primary mt-2" @onclick="SetPassword">
+            Enable Password Protection
+        </button>
+    }
+    
+    @if (!string.IsNullOrEmpty(message))
+    {
+        <div style="background: @messageColor; color: white; padding: 1rem; border-radius: 6px; margin-top: 1rem;">
+            @message
+        </div>
+    }
+    
+    <hr style="margin: 2rem 0;" />
+    
+    <h4 style="color: #6b4f4f; margin-bottom: 1rem;">Appearance</h4>
+    
+    <div class="form-group">
+        <label>Choose Theme</label>
+        <select class="form-control" @bind="selectedTheme">
+            <option value="light">Light (Pink - Default)</option>
+            <option value="dark">Dark (Purple)</option>
+        </select>
+    </div>
+    
+    <button class="btn btn-primary mt-2" @onclick="ApplyTheme">
+        Apply Theme
+    </button>
+    
+    <p style="color: #8b6565; margin-top: 0.5rem; font-size: 0.9rem;">
+        Current theme: <strong>@selectedTheme</strong>
+    </p>
+</div>
+
+@code {
+    private string currentPassword = string.Empty;
+    private string newPassword = string.Empty;
+    private string confirmPassword = string.Empty;
+    private string message = string.Empty;
+    private string messageColor = "#4ade80";
+    private string selectedTheme = "light";
+
+    protected override void OnInitialized()
+    {
+        selectedTheme = SecurityService.GetTheme();
+    }
+
+    private void SetPassword()
+    {
+        if (string.IsNullOrWhiteSpace(newPassword))
+        {
+            ShowError("Password cannot be empty");
+            return;
+        }
+
+        if (newPassword != confirmPassword)
+        {
+            ShowError("Passwords do not match");
+            return;
+        }
+
+        if (newPassword.Length < 4)
+        {
+            ShowError("Password must be at least 4 characters");
+            return;
+        }
+
+        SecurityService.SetPassword(newPassword);
+        ShowSuccess("Password protection enabled successfully!");
+        
+        newPassword = string.Empty;
+        confirmPassword = string.Empty;
+    }
+
+    private void RemovePassword()
+    {
+        if (string.IsNullOrWhiteSpace(currentPassword))
+        {
+            ShowError("Please enter your current password");
+            return;
+        }
+
+        if (!SecurityService.VerifyPassword(currentPassword))
+        {
+            ShowError("Incorrect password");
+            return;
+        }
+
+        SecurityService.RemovePassword();
+        ShowSuccess("Password protection removed");
+        currentPassword = string.Empty;
+    }
+
+    private async Task ApplyTheme()
+    {
+        SecurityService.SetTheme(selectedTheme);
+        
+        var bgColor = selectedTheme == "dark" ? "#2d1b2e" : "#f5e5e5";
+        var navColor = selectedTheme == "dark" ? "#6b4f6b" : "#c9a5a5";
+        
+        await JS.InvokeVoidAsync("eval", $@"
+            document.body.style.backgroundColor = '{bgColor}';
+            document.querySelector('.sidebar').style.backgroundColor = '{navColor}';
+        ");
+        
+        ShowSuccess($"Theme changed to {selectedTheme}");
+    }
+
+    private void ShowError(string msg)
+    {
+        message = msg;
+        messageColor = "#f87171";
+    }
+
+    private void ShowSuccess(string msg)
+    {
+        message = msg;
+        messageColor = "#4ade80";
+    }
+}

@@ -1,0 +1,154 @@
+﻿@page "/journal/edit/{Id:int}"
+@inject IJournalService JournalService
+@inject NavigationManager Navigation
+@using JournalApp.Models
+
+<PageTitle>Edit Entry</PageTitle>
+
+@if (entry == null)
+{
+    <div style="text-align: center; padding: 3rem;">
+        <h3>Entry not found</h3>
+        <p style="margin: 1rem 0;">The journal entry you're looking for doesn't exist.</p>
+        <button class="btn btn-primary" @onclick="GoToList">
+            Back to Journal List
+        </button>
+    </div>
+}
+else
+{
+    <div class="edit-page-header">
+        <h1>Edit Journal Entry</h1>
+        <p>Make changes to your journal entry</p>
+    </div>
+
+    <div class="journal-form-container">
+        <div class="form-group">
+            <label>Title</label>
+            <input class="form-control" @bind="entry.Title" />
+        </div>
+
+        <div class="form-group mt-2">
+            <label>Date</label>
+            <input class="form-control" type="date" @bind="entry.Date" />
+        </div>
+
+        <div class="form-group mt-2">
+            <label>Primary Mood</label>
+            <select class="form-control" @bind="entry.PrimaryMood">
+                <option value="">Select mood</option>
+                <optgroup label="Positive">
+                    @foreach (var mood in MoodHelper.MoodsByCategory["Positive"])
+                    {
+                        <option value="@mood">@mood</option>
+                    }
+                </optgroup>
+                <optgroup label="Neutral">
+                    @foreach (var mood in MoodHelper.MoodsByCategory["Neutral"])
+                    {
+                        <option value="@mood">@mood</option>
+                    }
+                </optgroup>
+                <optgroup label="Negative">
+                    @foreach (var mood in MoodHelper.MoodsByCategory["Negative"])
+                    {
+                        <option value="@mood">@mood</option>
+                    }
+                </optgroup>
+            </select>
+        </div>
+
+        <div class="form-group mt-2">
+            <label>Secondary Mood 1</label>
+            <select class="form-control" @bind="entry.SecondaryMood1">
+                <option value="">None</option>
+                @foreach (var mood in MoodHelper.GetAllMoods())
+                {
+                    <option value="@mood">@mood</option>
+                }
+            </select>
+        </div>
+
+        <div class="form-group mt-2">
+            <label>Secondary Mood 2</label>
+            <select class="form-control" @bind="entry.SecondaryMood2">
+                <option value="">None</option>
+                @foreach (var mood in MoodHelper.GetAllMoods())
+                {
+                    <option value="@mood">@mood</option>
+                }
+            </select>
+        </div>
+
+        <div class="form-group mt-2">
+            <label>Tags</label>
+            <input class="form-control" @bind="entry.Tags" placeholder="Work, Health, Travel" />
+        </div>
+
+        <div class="form-group mt-2">
+            <label>Your Entry</label>
+            <textarea class="form-control"
+                      rows="8"
+                      @bind="entry.Content">
+            </textarea>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; margin-top: 2rem;">
+            <button class="btn btn-danger"
+                    @onclick="DeleteEntry">
+                Delete Entry
+            </button>
+
+            <div style="display: flex; gap: 1rem;">
+                <button class="btn btn-secondary" @onclick="Cancel">Cancel</button>
+                <button class="btn btn-success"
+                        @onclick="SaveChanges">
+                    Save Changes
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private JournalEntry? entry;
+
+    protected override void OnInitialized()
+    {
+        Console.WriteLine($"Editing entry ID: {Id}");
+        entry = JournalService.GetById(Id);
+        Console.WriteLine($"Entry found: {entry != null}");
+        if (entry != null)
+        {
+            Console.WriteLine($"Entry title: {entry.Title}");
+        }
+    }
+
+    private void SaveChanges()
+    {
+        if (entry != null)
+        {
+            JournalService.Update(entry);
+            Navigation.NavigateTo("/journal");
+        }
+    }
+
+    private void DeleteEntry()
+    {
+        JournalService.Delete(Id);
+        Navigation.NavigateTo("/journal");
+    }
+
+    private void Cancel()
+    {
+        Navigation.NavigateTo("/journal");
+    }
+
+    private void GoToList()
+    {
+        Navigation.NavigateTo("/journal");
+    }
+}

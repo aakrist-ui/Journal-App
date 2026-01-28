@@ -1,0 +1,227 @@
+@page "/export"
+@inject IJournalService JournalService
+@using JournalApp.Models
+
+<PageTitle>Export Journals</PageTitle>
+
+<h3>Export Journals</h3>
+
+<div class="journal-form-container" style="max-width: 600px;">
+    
+    <p style="color: #8b6565; margin-bottom: 2rem;">
+        Export your journal entries for backup or sharing.
+    </p>
+    
+    <div class="form-group">
+        <label>Export From Date</label>
+        <input type="date" class="form-control" @bind="fromDate" />
+    </div>
+    
+    <div class="form-group mt-2">
+        <label>Export To Date</label>
+        <input type="date" class="form-control" @bind="toDate" />
+    </div>
+    
+    <div class="form-group mt-2">
+        <label>
+            <input type="checkbox" @bind="includeContent" /> Include full content
+        </label>
+    </div>
+    
+    <div class="form-group mt-2">
+        <label>
+            <input type="checkbox" @bind="includeMoods" /> Include moods
+        </label>
+    </div>
+    
+    <div class="form-group mt-2">
+        <label>
+            <input type="checkbox" @bind="includeTags" /> Include tags
+        </label>
+    </div>
+    
+    <div class="form-group mt-2">
+        <label>Export Format</label>
+        <select class="form-control" @bind="exportFormat">
+            <option value="txt">Text File (.txt)</option>
+            <option value="html">HTML (.html - can save as PDF)</option>
+        </select>
+    </div>
+    
+    <button class="btn btn-primary mt-3" @onclick="ExportFile">
+        Export Journals
+    </button>
+    
+    @if (!string.IsNullOrEmpty(statusMessage))
+    {
+        <div style="background: #4ade80; color: white; padding: 1rem; border-radius: 6px; margin-top: 1rem; word-wrap: break-word; overflow-wrap: break-word; max-width: 100%;">
+            @((MarkupString)statusMessage.Replace("\n", "<br>"))
+        </div>
+    }
+    
+    <div style="background: #f5e5e5; padding: 1.5rem; border-radius: 8px; margin-top: 2rem;">
+        <h5 style="color: #6b4f4f; margin-bottom: 0.5rem;">Preview</h5>
+        <p style="color: #8b6565; margin: 0;">
+            Entries to export: <strong>@GetEntryCount()</strong>
+        </p>
+    </div>
+</div>
+
+@code {
+    private DateTime fromDate = DateTime.Today.AddMonths(-1);
+    private DateTime toDate = DateTime.Today;
+    private bool includeContent = true;
+    private bool includeMoods = true;
+    private bool includeTags = true;
+    private string exportFormat = "html";
+    private string statusMessage = string.Empty;
+
+    private int GetEntryCount()
+    {
+        var entries = JournalService.GetAll()
+            .Where(e => e.Date.Date >= fromDate.Date && e.Date.Date <= toDate.Date)
+            .ToList();
+        return entries.Count;
+    }
+
+    private async Task ExportFile()
+    {
+        try
+        {
+            var allEntries = JournalService.GetAll();
+            var entriesToExport = allEntries
+                .Where(e => e.Date.Date >= fromDate.Date && e.Date.Date <= toDate.Date)
+                .OrderBy(e => e.Date)
+                .ToList();
+            
+            if (!entriesToExport.Any())
+            {
+                statusMessage = "❌ No entries found in the selected date range.";
+                return;
+            }
+
+            var timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+            string fileName, filePath, content;
+
+            if (exportFormat == "html")
+            {
+                fileName = $"Journal_Export_{timestamp}.html";
+                filePath = Path.Combine(FileSystem.AppDataDirectory, fileName);
+                content = GenerateHTML(entriesToExport);
+            }
+            else
+            {
+                fileName = $"Journal_Export_{timestamp}.txt";
+                filePath = Path.Combine(FileSystem.AppDataDirectory, fileName);
+                content = GenerateText(entriesToExport);
+            }
+            
+            await File.WriteAllTextAsync(filePath, content);
+            
+            statusMessage = $"✅ SUCCESS!\n\nExported {entriesToExport.Count} entries!\n\nFile: {fileName}\nLocation: {filePath}\n\nTip: HTML files can be opened in browser and saved as PDF (Print > Save as PDF)";
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"❌ Export failed: {ex.Message}";
+            Console.WriteLine($"Export Error: {ex}");
+        }
+    }
+
+    private string GenerateHTML(List<JournalEntry> entries)
+    {
+        var html = new System.Text.StringBuilder();
+        html.AppendLine("<!DOCTYPE html>");
+        html.AppendLine("<html><head>");
+        html.AppendLine("<meta charset='utf-8'>");
+        html.AppendLine("<title>Journal Export</title>");
+        html.AppendLine("<style>");
+        html.AppendLine("body { font-family: Arial, sans-serif; max-width: 800px; margin: 40px auto; padding: 20px; background: #f5f5f5; }");
+        html.AppendLine(".header { text-align: center; margin-bottom: 30px; padding-bottom: 20px; border-bottom: 3px solid #8b6565; }");
+        html.AppendLine(".entry { background: white; padding: 20px; margin-bottom: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }");
+        html.AppendLine(".entry-date { color: #8b6565; font-size: 18px; font-weight: bold; margin-bottom: 10px; }");
+        html.AppendLine(".entry-title { font-size: 16px; font-weight: bold; margin-bottom: 10px; }");
+        html.AppendLine(".entry-meta { color: #666; font-size: 14px; margin: 5px 0; }");
+        html.AppendLine(".entry-content { margin-top: 15px; line-height: 1.6; white-space: pre-wrap; }");
+        html.AppendLine("@media print { body { background: white; } .entry { box-shadow: none; page-break-inside: avoid; } }");
+        html.AppendLine("</style></head><body>");
+        
+        html.AppendLine("<div class='header'>");
+        html.AppendLine("<h1>Journal Export</h1>");
+        html.AppendLine($"<p>Generated: {DateTime.Now:yyyy-MM-dd HH:mm:ss}</p>");
+        html.AppendLine($"<p>Date Range: {fromDate:yyyy-MM-dd} to {toDate:yyyy-MM-dd}</p>");
+        html.AppendLine($"<p>Total Entries: {entries.Count}</p>");
+        html.AppendLine("</div>");
+        
+        foreach (var entry in entries)
+        {
+            html.AppendLine("<div class='entry'>");
+            html.AppendLine($"<div class='entry-date'>{entry.Date:yyyy-MM-dd (dddd)}</div>");
+            html.AppendLine($"<div class='entry-title'>{System.Net.WebUtility.HtmlEncode(entry.Title)}</div>");
+            
+            if (includeMoods)
+            {
+                var moods = entry.PrimaryMood;
+                if (!string.IsNullOrEmpty(entry.SecondaryMood1)) moods += $", {entry.SecondaryMood1}";
+                if (!string.IsNullOrEmpty(entry.SecondaryMood2)) moods += $", {entry.SecondaryMood2}";
+                html.AppendLine($"<div class='entry-meta'><strong>Mood:</strong> {System.Net.WebUtility.HtmlEncode(moods)}</div>");
+            }
+            
+            if (includeTags && !string.IsNullOrEmpty(entry.Tags))
+            {
+                html.AppendLine($"<div class='entry-meta'><strong>Tags:</strong> {System.Net.WebUtility.HtmlEncode(entry.Tags)}</div>");
+            }
+            
+            if (includeContent && !string.IsNullOrEmpty(entry.Content))
+            {
+                html.AppendLine($"<div class='entry-content'>{System.Net.WebUtility.HtmlEncode(entry.Content)}</div>");
+            }
+            
+            html.AppendLine("</div>");
+        }
+        
+        html.AppendLine("</body></html>");
+        return html.ToString();
+    }
+
+    private string GenerateText(List<JournalEntry> entries)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("JOURNAL EXPORT");
+        sb.AppendLine("=".PadRight(80, '='));
+        sb.AppendLine($"Generated: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+        sb.AppendLine($"Date Range: {fromDate:yyyy-MM-dd} to {toDate:yyyy-MM-dd}");
+        sb.AppendLine($"Total Entries: {entries.Count}");
+        sb.AppendLine("=".PadRight(80, '='));
+        sb.AppendLine();
+
+        foreach (var entry in entries)
+        {
+            sb.AppendLine($"Date: {entry.Date:yyyy-MM-dd (dddd)}");
+            sb.AppendLine($"Title: {entry.Title}");
+            
+            if (includeMoods)
+            {
+                var moods = entry.PrimaryMood;
+                if (!string.IsNullOrEmpty(entry.SecondaryMood1)) moods += $", {entry.SecondaryMood1}";
+                if (!string.IsNullOrEmpty(entry.SecondaryMood2)) moods += $", {entry.SecondaryMood2}";
+                sb.AppendLine($"Mood: {moods}");
+            }
+            
+            if (includeTags && !string.IsNullOrEmpty(entry.Tags))
+            {
+                sb.AppendLine($"Tags: {entry.Tags}");
+            }
+            
+            if (includeContent)
+            {
+                sb.AppendLine();
+                sb.AppendLine(entry.Content);
+            }
+            
+            sb.AppendLine("-".PadRight(80, '-'));
+            sb.AppendLine();
+        }
+
+        return sb.ToString();
+    }
+}

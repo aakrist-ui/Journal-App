@@ -1,0 +1,390 @@
+﻿@page "/dashboard"
+@inject IJournalService JournalService
+@using JournalApp.Models
+
+<PageTitle>Dashboard</PageTitle>
+
+<h3>Dashboard & Analytics</h3>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1.5rem; margin-bottom: 2rem;">
+    
+    <div class="stat-card">
+        <h4>Current Streak</h4>
+        <div class="stat-number">@currentStreak</div>
+        <p>consecutive days</p>
+    </div>
+
+    <div class="stat-card">
+        <h4>Longest Streak</h4>
+        <div class="stat-number">@longestStreak</div>
+        <p>days achieved</p>
+    </div>
+
+    <div class="stat-card">
+        <h4>Total Entries</h4>
+        <div class="stat-number">@totalEntries</div>
+        <p>journal entries</p>
+    </div>
+
+    <div class="stat-card">
+        <h4>This Month</h4>
+        <div class="stat-number">@thisMonthEntries</div>
+        <p>entries written</p>
+    </div>
+</div>
+
+<div style="background: white; padding: 1.5rem; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); margin-bottom: 2rem;">
+    <h4 style="color: #6b4f4f; margin-bottom: 1rem;">Filter Analytics by Date Range</h4>
+    <div style="display: flex; gap: 1rem; align-items: end;">
+        <div class="form-group" style="flex: 1;">
+            <label>From</label>
+            <input type="date" class="form-control" @bind="filterFrom" />
+        </div>
+        <div class="form-group" style="flex: 1;">
+            <label>To</label>
+            <input type="date" class="form-control" @bind="filterTo" />
+        </div>
+        <button class="btn btn-primary" @onclick="ApplyFilter">Apply</button>
+        <button class="btn btn-secondary" @onclick="ResetFilter">Reset</button>
+    </div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 1.5rem;">
+    
+    <div class="analytics-card">
+        <h4>Mood Distribution</h4>
+        <div style="margin-top: 1rem;">
+            @foreach (var mood in moodDistribution.OrderByDescending(m => m.Value))
+            {
+                <div style="margin-bottom: 0.5rem;">
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 0.2rem;">
+                        <span>@mood.Key</span>
+                        <span>@mood.Value%</span>
+                    </div>
+                    <div style="background: #e8d5d5; height: 20px; border-radius: 4px; overflow: hidden;">
+                        <div style="background: @GetMoodColor(mood.Key); height: 100%; width: @mood.Value%;"></div>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="analytics-card">
+        <h4>Most Frequent Mood</h4>
+        @if (!string.IsNullOrEmpty(mostFrequentMood))
+        {
+            <div style="text-align: center; margin-top: 2rem;">
+                <div style="font-size: 3rem; margin-bottom: 1rem;">
+                    @GetMoodEmoji(mostFrequentMood)
+                </div>
+                <div style="font-size: 1.5rem; color: #6b4f4f; font-weight: 600;">
+                    @mostFrequentMood
+                </div>
+                <p style="color: #8b6565; margin-top: 0.5rem;">
+                    Appeared @mostFrequentMoodCount times
+                </p>
+            </div>
+        }
+    </div>
+
+    <div class="analytics-card">
+        <h4>Most Used Tags</h4>
+        <div style="margin-top: 1rem;">
+            @foreach (var tag in topTags.Take(10))
+            {
+                <div style="display: flex; justify-content: space-between; padding: 0.5rem; background: #f5e5e5; margin-bottom: 0.5rem; border-radius: 4px;">
+                    <span>@tag.Key</span>
+                    <span style="font-weight: 600; color: #a87f7f;">@tag.Value</span>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="analytics-card">
+        <h4>Word Count Trends</h4>
+        <div style="margin-top: 1rem;">
+            <div class="stat-row">
+                <span>Average Words per Entry:</span>
+                <span class="stat-value">@averageWordCount</span>
+            </div>
+            <div class="stat-row">
+                <span>Total Words Written:</span>
+                <span class="stat-value">@totalWords</span>
+            </div>
+            <div class="stat-row">
+                <span>Longest Entry:</span>
+                <span class="stat-value">@maxWords words</span>
+            </div>
+            <div class="stat-row">
+                <span>Shortest Entry:</span>
+                <span class="stat-value">@minWords words</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="analytics-card">
+        <h4>Mood Categories</h4>
+        <div style="margin-top: 1rem;">
+            @foreach (var category in categoryDistribution)
+            {
+                <div style="margin-bottom: 1rem;">
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+                        <span style="font-weight: 600;">@category.Key</span>
+                        <span>@category.Value entries</span>
+                    </div>
+                    <div style="background: #e8d5d5; height: 30px; border-radius: 4px; overflow: hidden;">
+                        <div style="background: @GetCategoryColor(category.Key); height: 100%; width: @((category.Value * 100.0 / totalEntries))%;"></div>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="analytics-card">
+        <h4>Missed Days (Last 30 Days)</h4>
+        <div style="margin-top: 1rem;">
+            <div style="font-size: 2rem; text-align: center; color: #e85d75; font-weight: 600;">
+                @missedDaysCount
+            </div>
+            <p style="text-align: center; color: #8b6565; margin-top: 0.5rem;">
+                days without entries
+            </p>
+        </div>
+    </div>
+
+</div>
+
+<style>
+    .stat-card {
+        background: linear-gradient(135deg, #a87f7f 0%, #c9a5a5 100%);
+        color: white;
+        padding: 1.5rem;
+        border-radius: 12px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        text-align: center;
+    }
+    
+    .stat-card h4 {
+        margin: 0 0 1rem 0;
+        font-size: 1rem;
+        opacity: 0.9;
+    }
+    
+    .stat-number {
+        font-size: 3rem;
+        font-weight: 700;
+        margin: 0.5rem 0;
+    }
+    
+    .stat-card p {
+        margin: 0;
+        opacity: 0.8;
+        font-size: 0.9rem;
+    }
+    
+    .analytics-card {
+        background: white;
+        padding: 1.5rem;
+        border-radius: 12px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    }
+    
+    .analytics-card h4 {
+        color: #6b4f4f;
+        margin: 0 0 1rem 0;
+        font-size: 1.2rem;
+        border-bottom: 2px solid #e8d5d5;
+        padding-bottom: 0.5rem;
+    }
+    
+    .stat-row {
+        display: flex;
+        justify-content: space-between;
+        padding: 0.75rem;
+        background: #f5e5e5;
+        margin-bottom: 0.5rem;
+        border-radius: 4px;
+    }
+    
+    .stat-value {
+        font-weight: 600;
+        color: #a87f7f;
+    }
+</style>
+
+@code {
+    private List<JournalEntry> allEntries = new();
+    private List<JournalEntry> filteredEntries = new();
+    
+    private DateTime? filterFrom = null;
+    private DateTime? filterTo = null;
+    
+    private int currentStreak = 0;
+    private int longestStreak = 0;
+    private int totalEntries = 0;
+    private int thisMonthEntries = 0;
+    private int missedDaysCount = 0;
+    
+    private Dictionary<string, int> moodDistribution = new();
+    private Dictionary<string, int> categoryDistribution = new();
+    private Dictionary<string, int> topTags = new();
+    
+    private string mostFrequentMood = string.Empty;
+    private int mostFrequentMoodCount = 0;
+    
+    private int averageWordCount = 0;
+    private int totalWords = 0;
+    private int maxWords = 0;
+    private int minWords = 0;
+
+    protected override void OnInitialized()
+    {
+        LoadData();
+    }
+
+    private void LoadData()
+    {
+        allEntries = JournalService.GetAll();
+        filteredEntries = allEntries;
+        CalculateAnalytics();
+    }
+
+    private void ApplyFilter()
+    {
+        if (filterFrom.HasValue && filterTo.HasValue)
+        {
+            filteredEntries = allEntries
+                .Where(e => e.Date.Date >= filterFrom.Value.Date && e.Date.Date <= filterTo.Value.Date)
+                .ToList();
+        }
+        else if (filterFrom.HasValue)
+        {
+            filteredEntries = allEntries.Where(e => e.Date.Date >= filterFrom.Value.Date).ToList();
+        }
+        else if (filterTo.HasValue)
+        {
+            filteredEntries = allEntries.Where(e => e.Date.Date <= filterTo.Value.Date).ToList();
+        }
+        
+        CalculateAnalytics();
+    }
+
+    private void ResetFilter()
+    {
+        filterFrom = null;
+        filterTo = null;
+        filteredEntries = allEntries;
+        CalculateAnalytics();
+    }
+
+    private void CalculateAnalytics()
+    {
+        totalEntries = filteredEntries.Count;
+        thisMonthEntries = allEntries.Count(e => e.Date.Month == DateTime.Now.Month && e.Date.Year == DateTime.Now.Year);
+        
+        currentStreak = JournalService.GetCurrentStreak();
+        longestStreak = JournalService.GetLongestStreak();
+        
+        var thirtyDaysAgo = DateTime.Today.AddDays(-30);
+        missedDaysCount = JournalService.GetMissedDays(thirtyDaysAgo, DateTime.Today).Count;
+        
+        // Mood distribution
+        var moodCounts = new Dictionary<string, int>();
+        foreach (var entry in filteredEntries)
+        {
+            if (!string.IsNullOrEmpty(entry.PrimaryMood))
+            {
+                moodCounts[entry.PrimaryMood] = moodCounts.GetValueOrDefault(entry.PrimaryMood, 0) + 1;
+            }
+        }
+        
+        moodDistribution = moodCounts.ToDictionary(
+            m => m.Key, 
+            m => totalEntries > 0 ? (int)((m.Value * 100.0) / totalEntries) : 0
+        );
+        
+        if (moodCounts.Any())
+        {
+            var mostFrequent = moodCounts.OrderByDescending(m => m.Value).First();
+            mostFrequentMood = mostFrequent.Key;
+            mostFrequentMoodCount = mostFrequent.Value;
+        }
+        
+        // Category distribution
+        categoryDistribution = filteredEntries
+            .GroupBy(e => e.MoodCategory)
+            .Where(g => !string.IsNullOrEmpty(g.Key))
+            .ToDictionary(g => g.Key, g => g.Count());
+        
+        // Tags
+        var tagCounts = new Dictionary<string, int>();
+        foreach (var entry in filteredEntries)
+        {
+            if (!string.IsNullOrEmpty(entry.Tags))
+            {
+                var tags = entry.Tags.Split(',').Select(t => t.Trim());
+                foreach (var tag in tags)
+                {
+                    if (!string.IsNullOrEmpty(tag))
+                    {
+                        tagCounts[tag] = tagCounts.GetValueOrDefault(tag, 0) + 1;
+                    }
+                }
+            }
+        }
+        topTags = tagCounts.OrderByDescending(t => t.Value).ToDictionary(t => t.Key, t => t.Value);
+        
+        // Word counts
+        if (filteredEntries.Any())
+        {
+            totalWords = filteredEntries.Sum(e => e.WordCount);
+            averageWordCount = totalWords / totalEntries;
+            maxWords = filteredEntries.Max(e => e.WordCount);
+            minWords = filteredEntries.Min(e => e.WordCount);
+        }
+    }
+
+    private string GetMoodColor(string mood)
+    {
+        var category = MoodHelper.GetCategory(mood);
+        return category switch
+        {
+            "Positive" => "#4ade80",
+            "Negative" => "#f87171",
+            _ => "#a3a3a3"
+        };
+    }
+
+    private string GetCategoryColor(string category)
+    {
+        return category switch
+        {
+            "Positive" => "#4ade80",
+            "Negative" => "#f87171",
+            _ => "#a3a3a3"
+        };
+    }
+
+    private string GetMoodEmoji(string mood)
+    {
+        return mood switch
+        {
+            "Happy" => "😊",
+            "Excited" => "🤩",
+            "Relaxed" => "😌",
+            "Grateful" => "🙏",
+            "Confident" => "💪",
+            "Calm" => "😐",
+            "Thoughtful" => "🤔",
+            "Curious" => "🧐",
+            "Nostalgic" => "🥺",
+            "Bored" => "😑",
+            "Sad" => "😢",
+            "Angry" => "😠",
+            "Stressed" => "😰",
+            "Lonely" => "😔",
+            "Anxious" => "😟",
+            _ => "😐"
+        };
+    }
+}

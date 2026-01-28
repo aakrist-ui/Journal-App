@@ -1,0 +1,179 @@
+@page "/calendar"
+@inject IJournalService JournalService
+@inject NavigationManager Navigation
+@using JournalApp.Models
+
+<PageTitle>Calendar View</PageTitle>
+
+<h3>Calendar View</h3>
+
+<div style="background: white; padding: 2rem; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); max-width: 900px; margin: 0 auto;">
+    
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+        <button class="btn btn-secondary" @onclick="PreviousMonth">← Previous</button>
+        <h2 style="color: #6b4f4f; margin: 0;">@currentDate.ToString("MMMM yyyy")</h2>
+        <button class="btn btn-secondary" @onclick="NextMonth">Next →</button>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.5rem;">
+        @foreach (var day in new[] { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" })
+        {
+            <div style="text-align: center; font-weight: 600; color: #6b4f4f; padding: 0.5rem;">
+                @day
+            </div>
+        }
+
+        @foreach (var day in calendarDays)
+        {
+            <div @onclick="() => SelectDate(day)" 
+                 style="@GetDayStyle(day)"
+                 class="calendar-day">
+                <div style="font-weight: 600;">@day.Day</div>
+                @if (HasEntry(day))
+                {
+                    <div style="width: 8px; height: 8px; background: #4ade80; border-radius: 50%; margin: 0.2rem auto;"></div>
+                }
+            </div>
+        }
+    </div>
+
+    @if (selectedEntry != null)
+    {
+        <div style="margin-top: 2rem; padding: 1.5rem; background: #f5e5e5; border-radius: 8px;">
+            <h4 style="color: #6b4f4f; margin-bottom: 1rem;">@selectedEntry.Date.ToString("MMMM dd, yyyy")</h4>
+            <h5 style="color: #8b6565;">@selectedEntry.Title</h5>
+            <p style="color: #6b4f4f; margin: 1rem 0;">@GetPreview(selectedEntry.Content)</p>
+            <div style="margin: 0.5rem 0;">
+                <strong>Mood:</strong> 
+                <span style="padding: 0.3rem 0.6rem; border-radius: 4px; background: @GetMoodColor(selectedEntry.PrimaryMood); color: white; font-size: 0.85rem;">
+                    @selectedEntry.PrimaryMood
+                </span>
+            </div>
+            @if (!string.IsNullOrEmpty(selectedEntry.Tags))
+            {
+                <div style="margin: 0.5rem 0;">
+                    <strong>Tags:</strong> @selectedEntry.Tags
+                </div>
+            }
+            <div style="margin-top: 1rem; display: flex; gap: 0.5rem;">
+                <button class="btn btn-sm btn-warning" @onclick="() => EditEntry(selectedEntry.Id)">Edit</button>
+                <button class="btn btn-sm btn-danger" @onclick="() => DeleteEntry(selectedEntry.Id)">Delete</button>
+            </div>
+        </div>
+    }
+</div>
+
+<style>
+    .calendar-day {
+        aspect-ratio: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+    
+    .calendar-day:hover {
+        transform: scale(1.05);
+    }
+</style>
+
+@code {
+    private DateTime currentDate = DateTime.Today;
+    private List<DateTime> calendarDays = new();
+    private List<JournalEntry> monthEntries = new();
+    private JournalEntry? selectedEntry = null;
+
+    protected override void OnInitialized()
+    {
+        LoadCalendar();
+    }
+
+    private void LoadCalendar()
+    {
+        calendarDays.Clear();
+        
+        var firstDayOfMonth = new DateTime(currentDate.Year, currentDate.Month, 1);
+        var lastDayOfMonth = firstDayOfMonth.AddMonths(1).AddDays(-1);
+        
+        var startDate = firstDayOfMonth.AddDays(-(int)firstDayOfMonth.DayOfWeek);
+        var endDate = lastDayOfMonth.AddDays(6 - (int)lastDayOfMonth.DayOfWeek);
+        
+        for (var date = startDate; date <= endDate; date = date.AddDays(1))
+        {
+            calendarDays.Add(date);
+        }
+        
+        monthEntries = JournalService.GetAll()
+            .Where(e => e.Date.Year == currentDate.Year && e.Date.Month == currentDate.Month)
+            .ToList();
+    }
+
+    private void PreviousMonth()
+    {
+        currentDate = currentDate.AddMonths(-1);
+        LoadCalendar();
+        selectedEntry = null;
+    }
+
+    private void NextMonth()
+    {
+        currentDate = currentDate.AddMonths(1);
+        LoadCalendar();
+        selectedEntry = null;
+    }
+
+    private bool HasEntry(DateTime date)
+    {
+        return monthEntries.Any(e => e.Date.Date == date.Date);
+    }
+
+    private string GetDayStyle(DateTime date)
+    {
+        var isCurrentMonth = date.Month == currentDate.Month;
+        var isToday = date.Date == DateTime.Today;
+        var hasEntry = HasEntry(date);
+        
+        var bgColor = isToday ? "#a87f7f" : (hasEntry ? "#e8d5d5" : (isCurrentMonth ? "white" : "#f5f5f5"));
+        var textColor = isToday ? "white" : (isCurrentMonth ? "#6b4f4f" : "#a3a3a3");
+        var border = hasEntry ? "2px solid #a87f7f" : "1px solid #e5e5e5";
+        
+        return $"background: {bgColor}; color: {textColor}; border: {border}; padding: 0.5rem;";
+    }
+
+    private void SelectDate(DateTime date)
+    {
+        selectedEntry = monthEntries.FirstOrDefault(e => e.Date.Date == date.Date);
+    }
+
+    private string GetMoodColor(string mood)
+    {
+        var category = MoodHelper.GetCategory(mood);
+        return category switch
+        {
+            "Positive" => "#4ade80",
+            "Negative" => "#f87171",
+            _ => "#a3a3a3"
+        };
+    }
+
+    private string GetPreview(string content)
+    {
+        if (string.IsNullOrEmpty(content)) return "";
+        return content.Length > 150 ? content.Substring(0, 150) + "..." : content;
+    }
+
+    private void EditEntry(int id)
+    {
+        Navigation.NavigateTo($"/journal/edit/{id}");
+    }
+
+    private void DeleteEntry(int id)
+    {
+        JournalService.Delete(id);
+        LoadCalendar();
+        selectedEntry = null;
+    }
+}

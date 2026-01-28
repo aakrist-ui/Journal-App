@@ -1,0 +1,253 @@
+﻿@page "/journal/create"
+@inject IJournalService JournalService
+@inject NavigationManager Navigation
+@using JournalApp.Models
+
+<PageTitle>Create Journal Entry</PageTitle>
+
+<div class="edit-page-header">
+    <h1>Create New Journal Entry</h1>
+    <p>Capture your thoughts and feelings</p>
+</div>
+
+<div class="journal-form-container">
+    <div class="form-group">
+        <label>Title</label>
+        <input class="form-control" @bind="entry.Title" placeholder="Give your entry a title..." />
+    </div>
+
+    <div class="form-group mt-2">
+        <label>Date</label>
+        <input class="form-control" type="date" @bind="entry.Date" />
+    </div>
+
+    <h4>How are you feeling?</h4>
+
+    <div class="form-group mt-2">
+        <label>Primary Mood</label>
+        <select class="form-control" @bind="entry.PrimaryMood">
+            <option value="">Select your main mood</option>
+            <optgroup label="Positive">
+                @foreach (var mood in MoodHelper.MoodsByCategory["Positive"])
+                {
+                    <option value="@mood">@mood</option>
+                }
+            </optgroup>
+            <optgroup label="Neutral">
+                @foreach (var mood in MoodHelper.MoodsByCategory["Neutral"])
+                {
+                    <option value="@mood">@mood</option>
+                }
+            </optgroup>
+            <optgroup label="Negative">
+                @foreach (var mood in MoodHelper.MoodsByCategory["Negative"])
+                {
+                    <option value="@mood">@mood</option>
+                }
+            </optgroup>
+        </select>
+    </div>
+
+    <div class="form-group mt-2">
+        <label>Secondary Mood 1 (Optional)</label>
+        <select class="form-control" @bind="entry.SecondaryMood1">
+            <option value="">None</option>
+            @foreach (var mood in MoodHelper.GetAllMoods())
+            {
+                <option value="@mood">@mood</option>
+            }
+        </select>
+    </div>
+
+    <div class="form-group mt-2">
+        <label>Secondary Mood 2 (Optional)</label>
+        <select class="form-control" @bind="entry.SecondaryMood2">
+            <option value="">None</option>
+            @foreach (var mood in MoodHelper.GetAllMoods())
+            {
+                <option value="@mood">@mood</option>
+            }
+        </select>
+    </div>
+
+    <div class="form-group mt-2">
+        <label>Tags</label>
+        <input class="form-control"
+               placeholder="Type custom tags or click below..."
+               @bind="entry.Tags"
+               @bind:event="oninput" />
+        
+        @if (!string.IsNullOrEmpty(entry.Tags))
+        {
+            <div class="selected-tags">
+                @foreach (var tag in entry.Tags.Split(',').Select(t => t.Trim()).Where(t => !string.IsNullOrEmpty(t)))
+                {
+                    <span class="selected-tag">
+                        @tag
+                        <span style="cursor: pointer; font-weight: bold;" @onclick="() => RemoveTag(tag)">×</span>
+                    </span>
+                }
+            </div>
+        }
+        
+        <div class="tag-container">
+            @foreach (var tag in TagHelper.PreBuiltTags)
+            {
+                <button type="button" 
+                        class="btn-tag" 
+                        @onclick="() => AddTag(tag)">
+                    @tag
+                </button>
+            }
+        </div>
+    </div>
+
+    <div class="form-group mt-3">
+        <label>Your Entry (Markdown Supported)</label>
+        <textarea class="form-control"
+                  rows="10"
+                  @bind="entry.Content"
+                  @bind:event="oninput"
+                  placeholder="Write about your day, your thoughts, your feelings...&#10;&#10;Try markdown:&#10;**bold text**&#10;*italic text*&#10;# Big Heading&#10;## Smaller Heading&#10;- List item">
+        </textarea>
+        <small style="color: #8b6565;">
+            Word count: @CountWords(entry.Content) | 
+            Markdown: **bold**, *italic*, # headings, - lists
+        </small>
+    </div>
+
+    @if (!string.IsNullOrEmpty(entry.Content))
+    {
+        <div class="form-group mt-3">
+            <label>Live Preview</label>
+            <div style="padding: 1.5rem; background: white; border-radius: 8px; border: 2px solid #d4b5b5; min-height: 100px;">
+                @((MarkupString)ConvertMarkdownToHtml(entry.Content))
+            </div>
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div style="background: #f87171; color: white; padding: 1rem; border-radius: 6px; margin-top: 1rem;">
+            @errorMessage
+        </div>
+    }
+
+    <div style="display: flex; gap: 1rem; margin-top: 2rem;">
+        <button class="btn btn-secondary" @onclick="Cancel">Cancel</button>
+        <button class="btn btn-success" @onclick="SaveEntry">Save Entry</button>
+    </div>
+</div>
+
+@code {
+    private JournalEntry entry = new JournalEntry();
+    private string errorMessage = string.Empty;
+
+    protected override void OnInitialized()
+    {
+        entry.Date = DateTime.Today;
+    }
+    
+    private void AddTag(string tag)
+    {
+        var currentTags = string.IsNullOrEmpty(entry.Tags) 
+            ? new List<string>() 
+            : entry.Tags.Split(',').Select(t => t.Trim()).Where(t => !string.IsNullOrEmpty(t)).ToList();
+        
+        if (!currentTags.Contains(tag))
+        {
+            currentTags.Add(tag);
+            entry.Tags = string.Join(", ", currentTags);
+        }
+    }
+
+    private void RemoveTag(string tag)
+    {
+        var tags = entry.Tags.Split(',').Select(t => t.Trim()).Where(t => !string.IsNullOrEmpty(t) && t != tag).ToList();
+        entry.Tags = string.Join(", ", tags);
+    }
+
+    private int CountWords(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return 0;
+        return text.Split(new[] { ' ', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries).Length;
+    }
+
+    private string ConvertMarkdownToHtml(string markdown)
+    {
+        if (string.IsNullOrEmpty(markdown)) return "";
+        
+        // Escape HTML first
+        var html = markdown
+            .Replace("&", "&amp;")
+            .Replace("<", "&lt;")
+            .Replace(">", "&gt;");
+        
+        // Headers (must be done before other replacements)
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"^### (.+)$", "<h3 style='color: #6b4f4f; margin: 1rem 0 0.5rem 0;'>$1</h3>", System.Text.RegularExpressions.RegexOptions.Multiline);
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"^## (.+)$", "<h2 style='color: #6b4f4f; margin: 1.2rem 0 0.6rem 0;'>$1</h2>", System.Text.RegularExpressions.RegexOptions.Multiline);
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"^# (.+)$", "<h1 style='color: #6b4f4f; margin: 1.5rem 0 0.8rem 0;'>$1</h1>", System.Text.RegularExpressions.RegexOptions.Multiline);
+        
+        // Bold
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"\*\*(.+?)\*\*", "<strong style='color: #8b6565;'>$1</strong>");
+        
+        // Italic
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"\*(.+?)\*", "<em style='color: #8b6565;'>$1</em>");
+        
+        // Lists (unordered)
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"^- (.+)$", "<li style='margin-left: 1.5rem; color: #6b4f4f;'>$1</li>", System.Text.RegularExpressions.RegexOptions.Multiline);
+        
+        // Wrap consecutive <li> tags in <ul>
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"(<li.+?</li>\r?\n?)+", "<ul style='margin: 0.5rem 0;'>$0</ul>");
+        
+        // Line breaks
+        html = html.Replace("\n", "<br/>");
+        
+        return html;
+    }
+
+    private void SaveEntry()
+    {
+        errorMessage = string.Empty;
+
+        if (string.IsNullOrWhiteSpace(entry.Title))
+        {
+            errorMessage = "Please enter a title for your entry.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(entry.PrimaryMood))
+        {
+            errorMessage = "Please select your primary mood.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(entry.Content))
+        {
+            errorMessage = "Please write some content for your entry.";
+            return;
+        }
+
+        try
+        {
+            JournalService.Add(entry);
+            Navigation.NavigateTo("/journal");
+        }
+        catch (InvalidOperationException ex)
+        {
+            errorMessage = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "An error occurred while saving your entry. Please try again.";
+            Console.WriteLine($"Error saving entry: {ex.Message}");
+        }
+    }
+
+    private void Cancel()
+    {
+        Navigation.NavigateTo("/journal");
+    }
+}
+
+

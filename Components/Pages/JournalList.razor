@@ -1,0 +1,240 @@
+@page "/journal"
+@inject IJournalService JournalService
+@inject NavigationManager Navigation
+@using JournalApp.Models
+
+<PageTitle>Journals</PageTitle>
+
+<h3>Journal Entries</h3>
+
+<div style="background: white; padding: 1.5rem; border-radius: 8px; margin-bottom: 1.5rem; box-shadow: 0 2px 8px rgba(0,0,0,0.1);">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+        <div class="form-group">
+            <label>Search</label>
+            <input class="form-control" placeholder="Search by title or content" @bind="searchQuery" @bind:event="oninput" />
+        </div>
+        <div class="form-group">
+            <label>Filter by Mood</label>
+            <select class="form-control" @bind="filterMood" @bind:event="onchange">
+                <option value="">All Moods</option>
+                @foreach (var mood in MoodHelper.GetAllMoods())
+                {
+                    <option value="@mood">@mood</option>
+                }
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Filter by Tag</label>
+            <input class="form-control" placeholder="Enter tag" @bind="filterTag" @bind:event="oninput" />
+        </div>
+        <div class="form-group">
+            <label>Date From</label>
+            <input type="date" class="form-control" @bind="dateFrom" />
+        </div>
+        <div class="form-group">
+            <label>Date To</label>
+            <input type="date" class="form-control" @bind="dateTo" />
+        </div>
+    </div>
+    <button class="btn btn-primary mt-2" @onclick="ApplyFilters">Apply Filters</button>
+    <button class="btn btn-secondary mt-2" @onclick="ClearFilters">Clear</button>
+</div>
+
+<table class="table">
+    <thead>
+    <tr>
+        <th>Date</th>
+        <th>Title</th>
+        <th>Primary Mood</th>
+        <th>Tags</th>
+        <th>Words</th>
+        <th>Actions</th>
+    </tr>
+    </thead>
+    <tbody>
+    @if (filteredEntries == null || !filteredEntries.Any())
+    {
+        <tr>
+            <td colspan="6" style="text-align: center; padding: 2rem;">
+                No entries found. <a href="/journal/create" style="color: #a87f7f; text-decoration: underline;">Create your first entry!</a>
+            </td>
+        </tr>
+    }
+    else
+    {
+        @foreach (var entry in paginatedEntries)
+        {
+            <tr>
+                <td>@entry.Date.ToString("dd MMM yyyy")</td>
+                <td>@entry.Title</td>
+                <td>
+                    <span style="padding: 0.3rem 0.6rem; border-radius: 4px; background: @GetMoodColor(entry.PrimaryMood); color: white; font-size: 0.85rem;">
+                        @entry.PrimaryMood
+                    </span>
+                </td>
+                <td>@(string.IsNullOrEmpty(entry.Tags) ? "-" : entry.Tags)</td>
+                <td>@entry.WordCount</td>
+                <td>
+                    <button class="btn btn-sm btn-warning" @onclick="() => EditEntry(entry.Id)">Edit</button>
+                    <button class="btn btn-sm btn-danger" @onclick="() => DeleteEntry(entry.Id)">Delete</button>
+                </td>
+            </tr>
+        }
+    }
+    </tbody>
+</table>
+
+@if (totalPages > 1)
+{
+    <div style="display: flex; justify-content: center; gap: 0.5rem; margin-top: 1rem;">
+        <button class="btn btn-sm" @onclick="PreviousPage" disabled="@(currentPage == 1)">Previous</button>
+        <span style="padding: 0.5rem 1rem;">Page @currentPage of @totalPages</span>
+        <button class="btn btn-sm" @onclick="NextPage" disabled="@(currentPage == totalPages)">Next</button>
+    </div>
+}
+
+<p style="margin-top: 1rem; color: #8b6565;">Total entries: @(filteredEntries?.Count ?? 0)</p>
+
+
+@code {
+    private List<JournalEntry> allEntries = new();
+    private List<JournalEntry> filteredEntries = new();
+    private List<JournalEntry> paginatedEntries = new();
+    
+    private string searchQuery = string.Empty;
+    private string filterMood = string.Empty;
+    private string filterTag = string.Empty;
+    private DateTime? dateFrom = null;
+    private DateTime? dateTo = null;
+    
+    private int currentPage = 1;
+    private int pageSize = 10;
+    private int totalPages = 1;
+
+    protected override void OnInitialized()
+    {
+        LoadEntries();
+    }
+
+    private void LoadEntries()
+    {
+        allEntries = JournalService.GetAll();
+        filteredEntries = allEntries;
+        UpdatePagination();
+    }
+
+    private void ApplyFilters()
+    {
+        filteredEntries = allEntries;
+
+        if (!string.IsNullOrWhiteSpace(searchQuery))
+        {
+            filteredEntries = filteredEntries.Where(e => 
+                e.Title.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) ||
+                e.Content.Contains(searchQuery, StringComparison.OrdinalIgnoreCase)
+            ).ToList();
+        }
+
+        if (!string.IsNullOrWhiteSpace(filterMood))
+        {
+            filteredEntries = filteredEntries.Where(e => 
+                e.PrimaryMood == filterMood || 
+                e.SecondaryMood1 == filterMood || 
+                e.SecondaryMood2 == filterMood
+            ).ToList();
+        }
+
+        if (!string.IsNullOrWhiteSpace(filterTag))
+        {
+            filteredEntries = filteredEntries.Where(e => 
+                e.Tags.Contains(filterTag, StringComparison.OrdinalIgnoreCase)
+            ).ToList();
+        }
+
+        if (dateFrom.HasValue)
+        {
+            filteredEntries = filteredEntries.Where(e => e.Date >= dateFrom.Value).ToList();
+        }
+
+        if (dateTo.HasValue)
+        {
+            filteredEntries = filteredEntries.Where(e => e.Date <= dateTo.Value).ToList();
+        }
+
+        currentPage = 1;
+        UpdatePagination();
+    }
+
+    private void ClearFilters()
+    {
+        searchQuery = string.Empty;
+        filterMood = string.Empty;
+        filterTag = string.Empty;
+        dateFrom = null;
+        dateTo = null;
+        filteredEntries = allEntries;
+        currentPage = 1;
+        UpdatePagination();
+    }
+
+    private void UpdatePagination()
+    {
+        totalPages = (int)Math.Ceiling(filteredEntries.Count / (double)pageSize);
+        if (totalPages == 0) totalPages = 1;
+        
+        paginatedEntries = filteredEntries
+            .OrderByDescending(e => e.Date)
+            .Skip((currentPage - 1) * pageSize)
+            .Take(pageSize)
+            .ToList();
+    }
+
+    private void NextPage()
+    {
+        if (currentPage < totalPages)
+        {
+            currentPage++;
+            UpdatePagination();
+        }
+    }
+
+    private void PreviousPage()
+    {
+        if (currentPage > 1)
+        {
+            currentPage--;
+            UpdatePagination();
+        }
+    }
+
+    private string GetMoodColor(string mood)
+    {
+        var category = MoodHelper.GetCategory(mood);
+        return category switch
+        {
+            "Positive" => "#4ade80",
+            "Negative" => "#f87171",
+            _ => "#a3a3a3"
+        };
+    }
+
+    private void EditEntry(int id)
+    { 
+        Console.WriteLine($"Edit button clicked for ID: {id}");
+        Navigation.NavigateTo($"/journal/edit/{id}");
+    }
+
+    private void DeleteEntry(int id)
+    {
+        if (confirm($"Are you sure you want to delete this entry?"))
+        {
+            JournalService.Delete(id);
+            LoadEntries();
+        }
+    }
+
+    private bool confirm(string message)
+    {
+        return true;
+    }
+}
